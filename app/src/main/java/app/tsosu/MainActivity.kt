@@ -67,6 +67,7 @@ import app.tsosu.ui.screens.inbox.InboxViewModel
 import app.tsosu.ui.screens.quickadd.QuickAddTaskSheet
 import app.tsosu.ui.screens.quickadd.QuickAddViewModel
 import app.tsosu.ui.screens.search.SearchSheet
+import app.tsosu.ui.screens.taskdetail.TaskDeletionEvent
 import app.tsosu.ui.screens.taskdetail.TaskDeletionViewModel
 import app.tsosu.ui.screens.taskdetail.TaskDetailSheet
 import app.tsosu.ui.screens.today.TodayViewModel
@@ -165,8 +166,17 @@ class MainActivity : AppCompatActivity() {
                 val habitsViewModel: HabitsViewModel = hiltViewModel()
                 val taskDeletionViewModel: TaskDeletionViewModel = hiltViewModel()
                 LaunchedEffect(Unit) {
-                    // Latest wins: a second delete replaces the first undo offer.
-                    taskDeletionViewModel.deleted.collectLatest { task ->
+                    // Latest wins: a second delete replaces the first undo
+                    // offer, and a failure replaces the offer it disproves.
+                    taskDeletionViewModel.events.collectLatest { event ->
+                        val task = event.task
+                        if (event is TaskDeletionEvent.Failed) {
+                            snackbarHostState.showSnackbar(
+                                message = getString(R.string.task_delete_failed, task.title),
+                                duration = SnackbarDuration.Long,
+                            )
+                            return@collectLatest
+                        }
                         val result = snackbarHostState.showSnackbar(
                             message = getString(R.string.task_deleted, task.title),
                             actionLabel = getString(R.string.task_deleted_undo),

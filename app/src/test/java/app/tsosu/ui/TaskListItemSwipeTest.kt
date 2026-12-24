@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -69,6 +70,19 @@ class TaskListItemSwipeTest {
         present = false
         composeRule.waitForIdle()
         present = true
+        row.assertIsDisplayed()
+        assertEquals(listOf("a"), deleted)
+    }
+
+    @Test
+    fun aRowWhoseDeleteFailedComesBackInsteadOfStayingBlank() {
+        show()
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        row.assertIsNotDisplayed()
+
+        composeRule.mainClock.advanceTimeBy(3_000)
+        composeRule.waitForIdle()
         row.assertIsDisplayed()
         assertEquals(listOf("a"), deleted)
     }

@@ -189,6 +189,8 @@
     <string name="task_detail_delete">Delete Task</string>
     <string name="task_deleted">Deleted “%s”</string>
     <string name="task_deleted_undo">Undo</string>
+    <string name="task_delete_failed">Couldn\'t delete “%s”. It\'s still in your list.</string>
+    <string name="task_save_failed">Couldn\'t save. Your changes are still here — try Save again.</string>
     <string name="task_detail_delete_action">Delete</string>
     <string name="task_detail_cancel">Cancel</string>
     <string name="task_detail_ok">OK</string>

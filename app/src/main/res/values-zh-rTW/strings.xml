@@ -206,6 +206,8 @@
     <string name="task_detail_delete">刪除任務</string>
     <string name="task_deleted">已刪除「%s」</string>
     <string name="task_deleted_undo">復原</string>
+    <string name="task_delete_failed">無法刪除「%s」，任務還在清單裡。</string>
+    <string name="task_save_failed">儲存失敗，內容還在這裡，請再按一次儲存。</string>
     <string name="task_detail_delete_action">刪除</string>
     <string name="task_detail_cancel">取消</string>
     <string name="task_detail_ok">確定</string>

@@ -13,7 +13,10 @@ import app.tsosu.domain.repository.TaskRepository
 import app.tsosu.domain.usecase.UpdateTaskUseCase
 import app.tsosu.notification.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
@@ -188,11 +191,16 @@ class TaskDetailViewModel @Inject constructor(
         }
     }
 
-    fun save() {
-        val task = _state.value.task ?: return
-        viewModelScope.launch {
+    /**
+     * Stores the draft as it is right now; resolves to whether that worked.
+     * Runs in the ViewModel's scope, so closing the sheet does not cancel it.
+     */
+    fun save(): Deferred<Boolean> {
+        val draft = _state.value
+        val task = draft.task ?: return CompletableDeferred(false)
+        return viewModelScope.async {
             val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-            val newStatus = _state.value.status
+            val newStatus = draft.status
             val completedDate = if (newStatus.isDone) {
                 task.completedDate ?: now
             } else {
@@ -205,29 +213,30 @@ class TaskDetailViewModel @Inject constructor(
             }
 
             // A rule with no date yet gets its first occurrence due today.
-            val effectiveDueDate = _state.value.dueDate ?: _state.value.recurrenceRule?.let {
+            val effectiveDueDate = draft.dueDate ?: draft.recurrenceRule?.let {
                 Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.atTime(0, 0)
             }
             val updated = task.copy(
-                title = _state.value.title,
-                description = _state.value.description,
+                title = draft.title,
+                description = draft.description,
                 status = newStatus,
-                priority = _state.value.priority,
-                energyLevel = _state.value.energyLevel,
-                estimatedMinutes = _state.value.estimatedMinutes.takeIf { it > 0 },
+                priority = draft.priority,
+                energyLevel = draft.energyLevel,
+                estimatedMinutes = draft.estimatedMinutes.takeIf { it > 0 },
                 dueDate = effectiveDueDate,
-                recurrenceRule = _state.value.recurrenceRule,
-                scheduledDate = _state.value.scheduledDate,
-                startDate = _state.value.startDate,
-                dependsOn = _state.value.dependsOn,
-                reminderTime = _state.value.reminderTime,
-                routineTime = _state.value.routineTime.takeIf { _state.value.recurrenceRule != null },
-                projectId = _state.value.projectId,
+                recurrenceRule = draft.recurrenceRule,
+                scheduledDate = draft.scheduledDate,
+                startDate = draft.startDate,
+                dependsOn = draft.dependsOn,
+                reminderTime = draft.reminderTime,
+                routineTime = draft.routineTime.takeIf { draft.recurrenceRule != null },
+                projectId = draft.projectId,
                 completedDate = completedDate,
                 cancelledDate = cancelledDate,
             )
             updateTaskUseCase(updated)
-            reminderScheduler.schedule(updated)
+                .onSuccess { reminderScheduler.schedule(updated) }
+                .isSuccess
         }
     }
 }

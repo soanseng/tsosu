@@ -53,13 +53,13 @@ class TaskDeletionViewModelTest {
             Result.success(Unit)
         }
         val viewModel = TaskDeletionViewModel(repository, deleteTask, scheduler)
-        val offered = mutableListOf<Task>()
-        val collector = launch { viewModel.deleted.collect { offered += it } }
+        val events = mutableListOf<TaskDeletionEvent>()
+        val collector = launch { viewModel.events.collect { events += it } }
         advanceUntilIdle()
 
         viewModel.delete("a")
         advanceUntilIdle()
-        assertEquals(listOf(task), offered)
+        assertEquals(listOf(TaskDeletionEvent.Deleted(task)), events)
 
         viewModel.undo(task)
         advanceUntilIdle()
@@ -71,6 +71,31 @@ class TaskDeletionViewModelTest {
         coVerify(exactly = 1) { deleteTask.undo(task) }
         verify { scheduler.cancel("a") }
         verify { scheduler.schedule(task) }
+        collector.cancel()
+    }
+
+    @Test
+    fun `a failed delete withdraws the offer and an early undo restores nothing`() = runTest(dispatcher) {
+        val outcome = CompletableDeferred<Result<Unit>>()
+        coEvery { deleteTask("a") } coAnswers { outcome.await() }
+        val viewModel = TaskDeletionViewModel(repository, deleteTask, scheduler)
+        val events = mutableListOf<TaskDeletionEvent>()
+        val collector = launch { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+
+        viewModel.delete("a")
+        advanceUntilIdle()
+        viewModel.undo(task)
+        outcome.complete(Result.failure(IllegalStateException("disk full")))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(TaskDeletionEvent.Deleted(task), TaskDeletionEvent.Failed(task)),
+            events,
+        )
+        coVerify(exactly = 0) { deleteTask.undo(any()) }
+        // The task is still there, so its reminder must be too.
+        verify(exactly = 0) { scheduler.cancel(any()) }
         collector.cancel()
     }
 }

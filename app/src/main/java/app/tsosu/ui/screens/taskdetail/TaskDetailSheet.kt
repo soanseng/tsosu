@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
@@ -76,6 +80,7 @@ import app.tsosu.ui.util.localizedLabel
 import app.tsosu.ui.util.localizedName
 import app.tsosu.ui.util.extractLinks
 import app.tsosu.ui.util.recurrenceDisplayLabel
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -115,6 +120,9 @@ fun TaskDetailSheet(
     var newCategoryName by remember { mutableStateOf("") }
     var editFocus by remember { mutableStateOf<EditFocus?>(null) }
     val isEditing = editFocus != null
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
     // The header stays outside the scroll so Save is reachable from any field.
@@ -143,6 +151,7 @@ fun TaskDetailSheet(
                 TextButton(
                     onClick = {
                         viewModel.discardChanges()
+                        saveFailed = false
                         editFocus = null
                     },
                 ) {
@@ -150,11 +159,21 @@ fun TaskDetailSheet(
                 }
                 Button(
                     onClick = {
-                        haptic.confirm()
-                        viewModel.save()
-                        onDismiss()
+                        saving = true
+                        saveFailed = false
+                        val result = viewModel.save()
+                        scope.launch {
+                            if (result.await()) {
+                                haptic.confirm()
+                                onDismiss()
+                            } else {
+                                haptic.reject()
+                                saving = false
+                                saveFailed = true
+                            }
+                        }
                     },
-                    enabled = state.title.isNotBlank(),
+                    enabled = state.title.isNotBlank() && !saving,
                 ) {
                     Text(stringResource(R.string.task_detail_save))
                 }
@@ -182,6 +201,17 @@ fun TaskDetailSheet(
                     Text(stringResource(R.string.task_edit))
                 }
             }
+        }
+
+        if (saveFailed) {
+            Text(
+                text = stringResource(R.string.task_save_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
 
         Column(

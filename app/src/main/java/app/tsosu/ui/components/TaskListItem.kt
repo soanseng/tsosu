@@ -72,6 +72,7 @@ import app.tsosu.domain.model.TaskStatus
 import app.tsosu.ui.util.UxHintPreferences
 import app.tsosu.ui.util.rememberHaptic
 import app.tsosu.ui.util.descriptionExcerpt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
@@ -81,6 +82,9 @@ import kotlinx.datetime.toLocalDateTime
 
 /** How far across the row a slow drag must travel before letting go commits it. */
 private const val SWIPE_COMMIT_FRACTION = 0.4f
+
+/** A swiped row still listed after this long was not changed: the action failed. */
+private const val SWIPE_FAILED_AFTER_MS = 1_500L
 
 /**
  * One task row. Passing [onDelete] turns on the swipes: left deletes, right
@@ -136,8 +140,10 @@ fun TaskListItem(
                 haptic.reject()
                 currentOnDelete(task.id)
             }
-            SwipeToDismissBoxValue.Settled -> Unit
+            SwipeToDismissBoxValue.Settled -> return@LaunchedEffect
         }
+        delay(SWIPE_FAILED_AFTER_MS)
+        dismissState.reset()
     }
 
     SwipeToDismissBox(

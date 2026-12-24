@@ -44,10 +44,15 @@ class TaskDetailSheetTest {
     val composeRule = createComposeRule()
 
     private val stored = MutableStateFlow<Task?>(Task(id = "a", title = "Report", description = "Old note"))
+    private var diskFull = false
     private val updateTask = mockk<UpdateTaskUseCase> {
         coEvery { this@mockk.invoke(any()) } answers {
-            stored.value = firstArg()
-            Result.success(firstArg())
+            if (diskFull) {
+                Result.failure(IllegalStateException("disk full"))
+            } else {
+                stored.value = firstArg()
+                Result.success(firstArg())
+            }
         }
     }
     private val viewModel = TaskDetailViewModel(
@@ -82,6 +87,26 @@ class TaskDetailSheetTest {
         composeRule.onNodeWithText("Save").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
+        assertEquals("Old note plus more", stored.value!!.description)
+        assertFalse(open)
+    }
+
+    @Test
+    fun aFailedSaveKeepsTheSheetAndTheTextForARetry() {
+        diskFull = true
+        show()
+        composeRule.onNodeWithText("Old note").performClick()
+        composeRule.onNode(hasSetTextAction() and hasText("Old note")).performTextInput(" plus more")
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(open)
+        composeRule.onNodeWithText("Couldn't save", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Old note plus more").assertIsDisplayed()
+
+        diskFull = false
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitForIdle()
         assertEquals("Old note plus more", stored.value!!.description)
         assertFalse(open)
     }
