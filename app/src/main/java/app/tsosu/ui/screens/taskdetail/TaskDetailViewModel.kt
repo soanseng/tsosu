@@ -53,6 +53,9 @@ data class TaskDetailState(
     val projects: List<Project> = emptyList(),
 )
 
+private fun TaskDetailState.isDraft(): Boolean =
+    task != null && this != task.toDetailState(projects)
+
 private fun Task.toDetailState(projects: List<Project>) = TaskDetailState(
     projects = projects,
     task = this,
@@ -102,9 +105,7 @@ class TaskDetailViewModel @Inject constructor(
                 val current = _state.value
                 // Room re-emits on every write to the table (a vault pull, a
                 // toggle elsewhere); an unsaved draft must survive that.
-                val hasDraft = current.task != null &&
-                    current != current.task.toDetailState(current.projects)
-                _state.value = if (hasDraft) {
+                _state.value = if (current.isDraft()) {
                     current.copy(task = task, completions = task.completions)
                 } else {
                     task.toDetailState(current.projects)
@@ -192,11 +193,21 @@ class TaskDetailViewModel @Inject constructor(
     }
 
     /**
-     * Stores the draft as it is right now; resolves to whether that worked.
-     * Runs in the ViewModel's scope, so closing the sheet does not cancel it.
+     * What closing the sheet without Cancel must keep, or null when nothing
+     * changed. A blanked title cannot be stored, so the old one stays.
      */
-    fun save(): Deferred<Boolean> {
-        val draft = _state.value
+    fun unsavedDraft(): TaskDetailState? {
+        val current = _state.value
+        val task = current.task ?: return null
+        val draft = if (current.title.isBlank()) current.copy(title = task.title) else current
+        return draft.takeIf { it.isDraft() }
+    }
+
+    /**
+     * Stores [draft], by default as it is right now; resolves to whether that
+     * worked. Runs in the ViewModel's scope, so closing the sheet does not cancel it.
+     */
+    fun save(draft: TaskDetailState = _state.value): Deferred<Boolean> {
         val task = draft.task ?: return CompletableDeferred(false)
         return viewModelScope.async {
             val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())

@@ -23,6 +23,11 @@ Most task managers are designed for neurotypical brains. They punish you with ov
 
 Tsosu is different. It's built on clinical understanding of ADHD and the principles of Atomic Habits — **make it small, make it easy, celebrate progress.** Four tabs, zero nested menus, and a gamification loop that rewards showing up instead of shaming you for missing a day.
 
+## What's New in 1.4
+
+- **✏️ Quick edit** — tap a task's title or description to edit it right there. **Save** stays pinned at the top, and closing the sheet saves too; only **Cancel** discards.
+- **👈 Swipe actions** — swipe a task left to delete it, right to complete it. Deleting offers **Undo** instead of asking first.
+
 ## What's New in 1.3
 
 - **🗂 A calmer home** — Inbox is the start screen; the app is four tabs (Inbox / Today / Habits / Upcoming) plus Calendar and Categories tucked into the top-bar menu. Focus timers, kanban boards, weekly review and saved filters are gone — deliberately.
@@ -60,7 +65,7 @@ Four tabs, one mental model:
 - **Habits** — every recurring task, grouped by 🌅 morning / ☀️ anytime / 🌙 evening, with 🔥 streaks. **A habit in Tsosu is just a task with a recurrence rule** — one unified model, no separate habit database.
 - **Upcoming** — what's ahead. Calendar lives in the top-bar ⌄ menu.
 - **Categories** — also in the ⌄ menu: every open task grouped by its category, with an "uncategorized" bucket at the end. Categories are projects in the vault, so they round-trip to Obsidian like everything else.
-- **Read first, edit on purpose** — a task row shows the first line of its description, so you rarely need to open one. Tap a task for a read-only view (status, dates, category, description, and every link found in it); tap the title or description to edit it on the spot, or **Edit** for every field. **Save** stays pinned at the top.
+- **Read first, edit on purpose** — a task row shows the first line of its description, so you rarely need to open one. Tap a task for a read-only view (status, dates, category, description, and every link found in it); tap the title or description to edit it on the spot, or **Edit** for every field. **Save** stays pinned at the top, and closing the sheet saves too — only **Cancel** discards.
 - **Swipe a row** — left deletes it, right completes it. A deleted task can be put back with **Undo**. Long-press a row for the same delete without the gesture.
 
 ### ⚡ Energy, ❄ Shields, 🔥 Streaks — momentum without guilt

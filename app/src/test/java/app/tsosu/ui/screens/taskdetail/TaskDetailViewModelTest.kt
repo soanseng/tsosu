@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.Instant
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -59,6 +60,35 @@ class TaskDetailViewModelTest {
 
         viewModel.discardChanges()
         assertEquals("舊筆記", viewModel.state.value.description)
+    }
+
+    @Test
+    fun `closing keeps edits, but not after Cancel or when nothing changed`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.loadTask("a")
+        advanceUntilIdle()
+        assertNull(viewModel.unsavedDraft())
+
+        viewModel.onDescriptionChange("新筆記")
+        assertEquals("新筆記", viewModel.unsavedDraft()?.description)
+
+        viewModel.discardChanges()
+        assertNull(viewModel.unsavedDraft())
+    }
+
+    @Test
+    fun `closing with a blanked title keeps the old title and the other edits`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.loadTask("a")
+        advanceUntilIdle()
+
+        viewModel.onTitleChange(" ")
+        assertNull(viewModel.unsavedDraft())
+
+        viewModel.onDescriptionChange("新筆記")
+        val draft = viewModel.unsavedDraft()!!
+        assertEquals("報告", draft.title)
+        assertEquals("新筆記", draft.description)
     }
 
     @Test

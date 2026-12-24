@@ -70,6 +70,7 @@ import app.tsosu.ui.screens.search.SearchSheet
 import app.tsosu.ui.screens.taskdetail.TaskDeletionEvent
 import app.tsosu.ui.screens.taskdetail.TaskDeletionViewModel
 import app.tsosu.ui.screens.taskdetail.TaskDetailSheet
+import app.tsosu.ui.screens.taskdetail.TaskDetailViewModel
 import app.tsosu.ui.screens.today.TodayViewModel
 import app.tsosu.ui.widget.QuickAddTileService
 import app.tsosu.ui.theme.DarkModeOption
@@ -371,14 +372,34 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 editingTaskId?.let { taskId ->
+                    val taskDetailViewModel: TaskDetailViewModel = hiltViewModel()
                     ModalBottomSheet(
-                        onDismissRequest = { editingTaskId = null },
+                        onDismissRequest = {
+                            // Swiping away, Back or tapping outside keeps the
+                            // edits; only Cancel discards them.
+                            val draft = taskDetailViewModel.unsavedDraft()
+                            editingTaskId = null
+                            if (draft != null) {
+                                scope.launch {
+                                    while (!taskDetailViewModel.save(draft).await()) {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = getString(R.string.task_autosave_failed, draft.title),
+                                            actionLabel = getString(R.string.task_autosave_retry),
+                                            withDismissAction = true,
+                                            duration = SnackbarDuration.Indefinite,
+                                        )
+                                        if (result != SnackbarResult.ActionPerformed) break
+                                    }
+                                }
+                            }
+                        },
                         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     ) {
                         TaskDetailSheet(
                             taskId = taskId,
                             onDismiss = { editingTaskId = null },
                             onDelete = taskDeletionViewModel::delete,
+                            viewModel = taskDetailViewModel,
                         )
                     }
                 }
