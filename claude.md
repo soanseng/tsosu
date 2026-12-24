@@ -743,7 +743,7 @@ The dev box is a headless Debian server **without KVM** (BIOS SVM disabled), so 
 ```
 
 - Screenshot tests render real composables (`TsosuTheme` + components/sheets) via Robolectric native graphics; the agent then reads the PNGs (vision/pixel analysis) to "see" the UI.
-- Conventions: `@RunWith(AndroidJUnit4::class)` + `@GraphicsMode(NATIVE)` + `@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel6)`. JUnit4 tests run on the JUnit Platform via the vintage engine. Host activity: `ComponentActivity` declared in `app/src/debug/AndroidManifest.xml` (AGP does not merge `ui-test-manifest` into unit tests).
+- Conventions: `@RunWith(AndroidJUnit4::class)` + `@GraphicsMode(NATIVE)` + `@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel6)`. JUnit4 tests run on the JUnit Platform via the vintage engine. Host activity: `ComponentActivity`, registered by `ComposeTestApp` via `app/src/test/resources/robolectric.properties` (AGP does not merge `ui-test-manifest` into unit tests).
 - **Roborazzi is pinned to 1.60.0**: 1.61+ ships Kotlin 2.3 metadata which the project's Kotlin 2.1 compiler cannot read. Bump Roborazzi together with Kotlin.
 - Scrollability of sheets is tested with short-screen qualifiers (`w411dp-h500dp-420dpi`) + `swipeUp()` assertions — see `QuickAddTaskSheetScreenshotTest`.
 - **Sheet rule**: every bottom-sheet body must be `.verticalScroll(rememberScrollState()).imePadding()` so the keyboard never hides inputs (QuickAddTask/Habit, Task/HabitDetail, Filter, Settings fixed 2026-08-17).
