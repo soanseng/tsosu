@@ -10,7 +10,6 @@ import app.tsosu.domain.model.Task
 import app.tsosu.domain.model.TaskStatus
 import app.tsosu.domain.repository.ProjectRepository
 import app.tsosu.domain.repository.TaskRepository
-import app.tsosu.domain.usecase.DeleteTaskUseCase
 import app.tsosu.domain.usecase.UpdateTaskUseCase
 import app.tsosu.notification.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -49,15 +48,33 @@ data class TaskDetailState(
     val tinyVersion: String? = null,
     val projectId: String? = null,
     val projects: List<Project> = emptyList(),
-    val saved: Boolean = false,
-    val deleted: Boolean = false,
+)
+
+private fun Task.toDetailState(projects: List<Project>) = TaskDetailState(
+    projects = projects,
+    task = this,
+    title = title,
+    description = description,
+    status = status,
+    priority = priority,
+    energyLevel = energyLevel,
+    estimatedMinutes = estimatedMinutes ?: 0,
+    dueDate = dueDate,
+    scheduledDate = scheduledDate,
+    startDate = startDate,
+    recurrenceRule = recurrenceRule,
+    completions = completions,
+    dependsOn = dependsOn,
+    reminderTime = reminderTime,
+    routineTime = routineTime,
+    tinyVersion = tinyVersion,
+    projectId = projectId,
 )
 
 @HiltViewModel
 class TaskDetailViewModel @Inject constructor(
     private val taskRepository: TaskRepository,
     private val updateTaskUseCase: UpdateTaskUseCase,
-    private val deleteTaskUseCase: DeleteTaskUseCase,
     private val reminderScheduler: ReminderScheduler,
     private val projectRepository: ProjectRepository,
 ) : ViewModel() {
@@ -77,32 +94,27 @@ class TaskDetailViewModel @Inject constructor(
     fun loadTask(taskId: String) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _state.value = TaskDetailState()
+            _state.value = TaskDetailState(projects = _state.value.projects)
             taskRepository.getTask(taskId).filterNotNull().collect { task ->
-                if (!_state.value.saved && !_state.value.deleted) {
-                    _state.value = TaskDetailState(
-                        projects = _state.value.projects,
-                        task = task,
-                        title = task.title,
-                        description = task.description,
-                        status = task.status,
-                        priority = task.priority,
-                        energyLevel = task.energyLevel,
-                        estimatedMinutes = task.estimatedMinutes ?: 0,
-                        dueDate = task.dueDate,
-                        scheduledDate = task.scheduledDate,
-                        startDate = task.startDate,
-                        recurrenceRule = task.recurrenceRule,
-                        completions = task.completions,
-                        dependsOn = task.dependsOn,
-                        reminderTime = task.reminderTime,
-                        routineTime = task.routineTime,
-                        tinyVersion = task.tinyVersion,
-                        projectId = task.projectId,
-                    )
+                val current = _state.value
+                // Room re-emits on every write to the table (a vault pull, a
+                // toggle elsewhere); an unsaved draft must survive that.
+                val hasDraft = current.task != null &&
+                    current != current.task.toDetailState(current.projects)
+                _state.value = if (hasDraft) {
+                    current.copy(task = task, completions = task.completions)
+                } else {
+                    task.toDetailState(current.projects)
                 }
             }
         }
+    }
+
+    /** Drops the draft and shows the stored task again. */
+    fun discardChanges() {
+        val current = _state.value
+        val task = current.task ?: return
+        _state.value = task.toDetailState(current.projects)
     }
 
     fun onTitleChange(value: String) {
@@ -216,16 +228,6 @@ class TaskDetailViewModel @Inject constructor(
             )
             updateTaskUseCase(updated)
             reminderScheduler.schedule(updated)
-            _state.value = _state.value.copy(saved = true)
-        }
-    }
-
-    fun delete() {
-        val task = _state.value.task ?: return
-        viewModelScope.launch {
-            deleteTaskUseCase(task.id)
-            reminderScheduler.cancel(task.id)
-            _state.value = _state.value.copy(deleted = true)
         }
     }
 }

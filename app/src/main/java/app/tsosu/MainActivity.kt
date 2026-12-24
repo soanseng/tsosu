@@ -37,7 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -65,6 +67,7 @@ import app.tsosu.ui.screens.inbox.InboxViewModel
 import app.tsosu.ui.screens.quickadd.QuickAddTaskSheet
 import app.tsosu.ui.screens.quickadd.QuickAddViewModel
 import app.tsosu.ui.screens.search.SearchSheet
+import app.tsosu.ui.screens.taskdetail.TaskDeletionViewModel
 import app.tsosu.ui.screens.taskdetail.TaskDetailSheet
 import app.tsosu.ui.screens.today.TodayViewModel
 import app.tsosu.ui.widget.QuickAddTileService
@@ -79,6 +82,7 @@ import app.tsosu.domain.repository.SyncRepository
 import dagger.hilt.android.AndroidEntryPoint
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -159,6 +163,20 @@ class MainActivity : AppCompatActivity() {
                 val inboxViewModel: InboxViewModel = hiltViewModel()
                 val todayViewModel: TodayViewModel = hiltViewModel()
                 val habitsViewModel: HabitsViewModel = hiltViewModel()
+                val taskDeletionViewModel: TaskDeletionViewModel = hiltViewModel()
+                LaunchedEffect(Unit) {
+                    // Latest wins: a second delete replaces the first undo offer.
+                    taskDeletionViewModel.deleted.collectLatest { task ->
+                        val result = snackbarHostState.showSnackbar(
+                            message = getString(R.string.task_deleted, task.title),
+                            actionLabel = getString(R.string.task_deleted_undo),
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            taskDeletionViewModel.undo(task)
+                        }
+                    }
+                }
                 val energy by gamificationRepository.energy().collectAsState(initial = 0)
                 val isVaultConfigured by syncRepository.isConfigured()
                     .collectAsState(initial = true)
@@ -296,7 +314,7 @@ class MainActivity : AppCompatActivity() {
                         modifier = Modifier.padding(innerPadding),
                         todayViewModel = todayViewModel,
                         onTaskClick = { taskId -> editingTaskId = taskId },
-
+                        onTaskDelete = taskDeletionViewModel::delete,
                         onQuickAddDate = { javaDate ->
                             quickAddInitialDate = kotlinx.datetime.LocalDateTime(
                                 kotlinx.datetime.LocalDate(javaDate.year, javaDate.monthValue, javaDate.dayOfMonth),
@@ -350,6 +368,7 @@ class MainActivity : AppCompatActivity() {
                         TaskDetailSheet(
                             taskId = taskId,
                             onDismiss = { editingTaskId = null },
+                            onDelete = taskDeletionViewModel::delete,
                         )
                     }
                 }

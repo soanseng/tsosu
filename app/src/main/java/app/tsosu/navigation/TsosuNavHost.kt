@@ -27,6 +27,7 @@ fun TsosuNavHost(
     modifier: Modifier = Modifier,
     todayViewModel: TodayViewModel? = null,
     onTaskClick: (String) -> Unit = {},
+    onTaskDelete: (String) -> Unit = {},
     onQuickAddDate: (java.time.LocalDate) -> Unit = {},
     isVaultConfigured: Boolean = true,
     onSelectFolder: () -> Unit = {},
@@ -53,6 +54,7 @@ fun TsosuNavHost(
         ) {
             InboxScreen(
                 onTaskClick = onTaskClick,
+                onTaskDelete = onTaskDelete,
                 isVaultConfigured = isVaultConfigured,
                 onSelectFolder = onSelectFolder,
             )
@@ -63,9 +65,13 @@ fun TsosuNavHost(
             exitTransition = { fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 0.92f) },
         ) {
             if (todayViewModel != null) {
-                TodayScreen(viewModel = todayViewModel, onTaskClick = onTaskClick)
+                TodayScreen(
+                    viewModel = todayViewModel,
+                    onTaskClick = onTaskClick,
+                    onTaskDelete = onTaskDelete,
+                )
             } else {
-                TodayScreen(onTaskClick = onTaskClick)
+                TodayScreen(onTaskClick = onTaskClick, onTaskDelete = onTaskDelete)
             }
         }
         composable(
@@ -77,7 +83,7 @@ fun TsosuNavHost(
             Screen.Upcoming.route,
             enterTransition = { fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.92f) },
             exitTransition = { fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 0.92f) },
-        ) { UpcomingScreen(onTaskClick = onTaskClick) }
+        ) { UpcomingScreen(onTaskClick = onTaskClick, onTaskDelete = onTaskDelete) }
         composable(
             Screen.Calendar.route,
             enterTransition = { fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.92f) },
@@ -85,6 +91,7 @@ fun TsosuNavHost(
         ) {
             CalendarScreen(
                 onTaskClick = onTaskClick,
+                onTaskDelete = onTaskDelete,
                 onQuickAddDate = onQuickAddDate,
                 onGoToday = { navigateTo(Screen.Today.route) },
             )
@@ -93,7 +100,7 @@ fun TsosuNavHost(
             Screen.Categories.route,
             enterTransition = { fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.92f) },
             exitTransition = { fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 0.92f) },
-        ) { CategoriesScreen(onTaskClick = onTaskClick) }
+        ) { CategoriesScreen(onTaskClick = onTaskClick, onTaskDelete = onTaskDelete) }
         composable(
             Screen.Settings.route,
             enterTransition = { slideInHorizontally(tween(300)) { it } },

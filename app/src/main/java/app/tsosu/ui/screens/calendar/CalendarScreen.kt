@@ -60,6 +60,7 @@ import java.util.Locale
 fun CalendarScreen(
     viewModel: CalendarViewModel = hiltViewModel(),
     onTaskClick: (String) -> Unit = {},
+    onTaskDelete: (String) -> Unit = {},
     onQuickAddDate: (java.time.LocalDate) -> Unit = {},
     onGoToday: () -> Unit = {},
 )
@@ -160,6 +161,7 @@ fun CalendarScreen(
                                 viewModel.setStatus(id, status)
                             },
                             onClick = { onTaskClick(it.id) },
+                            onDelete = onTaskDelete,
                         )
                     }
                     item { Spacer(Modifier.height(80.dp)) }

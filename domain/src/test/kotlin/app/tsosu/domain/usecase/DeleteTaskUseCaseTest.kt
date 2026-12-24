@@ -1,5 +1,6 @@
 package app.tsosu.domain.usecase
 
+import app.tsosu.domain.model.Task
 import app.tsosu.domain.repository.TaskRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -8,6 +9,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DeleteTaskUseCaseTest {
@@ -37,5 +39,14 @@ class DeleteTaskUseCaseTest {
         val result = useCase("task-999")
 
         assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `undo restores even a blank-titled task imported from the vault`() = runTest {
+        val task = Task(id = "blank", title = "", description = "note")
+        coEvery { taskRepository.createTask(any()) } answers { Result.success(firstArg()) }
+
+        assertEquals(task, useCase.undo(task).getOrThrow())
+        coVerify { taskRepository.createTask(task) }
     }
 }

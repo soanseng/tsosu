@@ -1,5 +1,6 @@
 package app.tsosu.domain.usecase
 
+import app.tsosu.domain.model.Task
 import app.tsosu.domain.repository.TaskRepository
 import kotlinx.coroutines.flow.first
 
@@ -15,4 +16,17 @@ class DeleteTaskUseCase(
         }
         return result
     }
+
+    /**
+     * Puts a deleted [task] back under its old id, calendar event included.
+     * Unlike creating, a blank title is accepted: the vault can import one.
+     */
+    suspend fun undo(task: Task): Result<Task> =
+        taskRepository.createTask(task).map { restored ->
+            if (restored.status.isTerminal) {
+                restored
+            } else {
+                calendarCoordinator?.syncTask(restored) ?: restored
+            }
+        }
 }

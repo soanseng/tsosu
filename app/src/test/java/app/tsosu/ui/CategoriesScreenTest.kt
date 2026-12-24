@@ -47,7 +47,7 @@ class CategoriesScreenTest {
         )
         composeRule.setContent {
             TsosuTheme(darkTheme = false) {
-                CategoriesContent(state = state, onToggleDone = {}, onTaskClick = {})
+                CategoriesContent(state = state, onToggleDone = {}, onTaskClick = {}, onTaskDelete = {})
             }
         }
 

@@ -16,6 +16,7 @@ private val BrandOrangeDark = Color(0xFFFFAB91)
 
 private val LightColorScheme = lightColorScheme(
     primary = BrandOrange,
+    inversePrimary = BrandOrangeDark,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFDBD0),
     onPrimaryContainer = Color(0xFF3B0900),
@@ -38,6 +39,7 @@ private val LightColorScheme = lightColorScheme(
 
 private val DarkColorScheme = darkColorScheme(
     primary = BrandOrangeDark,
+    inversePrimary = Color(0xFFA33100),
     onPrimary = Color(0xFF5F1600),
     primaryContainer = Color(0xFF862200),
     onPrimaryContainer = Color(0xFFFFDBD0),

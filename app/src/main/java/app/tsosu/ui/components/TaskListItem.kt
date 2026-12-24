@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.PauseCircle
@@ -38,9 +39,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -76,89 +79,72 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+/** How far across the row a slow drag must travel before letting go commits it. */
+private const val SWIPE_COMMIT_FRACTION = 0.4f
+
+/**
+ * One task row. Passing [onDelete] turns on the swipes: left deletes, right
+ * completes. Deleting is not confirmed here, so the caller must offer undo.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskListItem(
     task: Task,
     onToggleDone: (String) -> Unit,
     onStatusChange: (String, TaskStatus) -> Unit = { _, _ -> },
     onClick: (Task) -> Unit,
-    onPostpone: ((String) -> Unit)? = null,
+    onDelete: ((String) -> Unit)? = null,
     onSetFocus: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = rememberHaptic()
-
-    if (task.status.isTerminal || onPostpone == null) {
+    if (onDelete == null) {
         TaskListItemContent(
             task = task,
             onToggleDone = onToggleDone,
             onStatusChange = onStatusChange,
             onClick = onClick,
+            onDelete = null,
             onSetFocus = onSetFocus,
             modifier = modifier,
         )
         return
     }
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    haptic.confirm()
-                    onToggleDone(task.id)
-                    false
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    haptic.confirm()
-                    onPostpone(task.id)
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
+    val haptic = rememberHaptic()
+    val density = LocalDensity.current
+    // Not saveable: a row brought back by undo must not return swiped away.
+    // Keyed on updatedAt so a recurring task, which stays in the list after
+    // being completed, settles back into place.
+    val dismissState = remember(task.id, task.updatedAt) {
+        SwipeToDismissBoxState(
+            initialValue = SwipeToDismissBoxValue.Settled,
+            density = density,
+            positionalThreshold = { it * SWIPE_COMMIT_FRACTION },
+        )
+    }
+    val currentOnToggleDone by rememberUpdatedState(onToggleDone)
+    val currentOnDelete by rememberUpdatedState(onDelete)
+    // Acts on the settled value: confirmValueChange can run twice per swipe,
+    // which would toggle a task done and straight back.
+    LaunchedEffect(dismissState, dismissState.currentValue) {
+        when (dismissState.currentValue) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                haptic.confirm()
+                currentOnToggleDone(task.id)
             }
-        },
-    )
+            SwipeToDismissBoxValue.EndToStart -> {
+                haptic.reject()
+                currentOnDelete(task.id)
+            }
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
         modifier = modifier,
-        backgroundContent = {
-            val direction = dismissState.dismissDirection
-            val color by animateColorAsState(
-                targetValue = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> Color(0xFF4CAF50)
-                    SwipeToDismissBoxValue.EndToStart -> Color(0xFFFF9800)
-                    else -> Color.Transparent
-                },
-                label = "swipeBg",
-            )
-            val alignment = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                else -> Alignment.CenterEnd
-            }
-            val icon = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Icons.Default.Done
-                else -> Icons.Default.Schedule
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(color)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = alignment,
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = when (direction) {
-                        SwipeToDismissBoxValue.StartToEnd -> stringResource(R.string.swipe_done)
-                        else -> stringResource(R.string.swipe_postpone)
-                    },
-                    tint = Color.White,
-                )
-            }
-        },
-        enableDismissFromStartToEnd = true,
+        backgroundContent = { SwipeBackground(dismissState) },
+        enableDismissFromStartToEnd = !task.status.isTerminal,
         enableDismissFromEndToStart = true,
     ) {
         TaskListItemContent(
@@ -166,7 +152,58 @@ fun TaskListItem(
             onToggleDone = onToggleDone,
             onStatusChange = onStatusChange,
             onClick = onClick,
+            onDelete = onDelete,
             onSetFocus = onSetFocus,
+        )
+    }
+}
+
+/** Names the action behind the row; takes its color once letting go would commit it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeBackground(state: SwipeToDismissBoxState) {
+    val direction = state.dismissDirection
+    if (direction == SwipeToDismissBoxValue.Settled) return
+
+    val colors = MaterialTheme.colorScheme
+    val deleting = direction == SwipeToDismissBoxValue.EndToStart
+    val armed = state.targetValue == direction
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            !armed -> colors.surfaceContainerHighest
+            deleting -> colors.error
+            else -> colors.primaryContainer
+        },
+        label = "swipeContainer",
+    )
+    val contentColor = when {
+        !armed -> colors.onSurfaceVariant
+        deleting -> colors.onError
+        else -> colors.onPrimaryContainer
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(16.dp))
+            .background(containerColor)
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(
+            8.dp,
+            if (deleting) Alignment.End else Alignment.Start,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (deleting) Icons.Default.Delete else Icons.Default.Done,
+            contentDescription = null,
+            tint = contentColor,
+        )
+        Text(
+            text = stringResource(
+                if (deleting) R.string.task_detail_delete_action else R.string.swipe_done,
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
         )
     }
 }
@@ -178,6 +215,7 @@ private fun TaskListItemContent(
     onToggleDone: (String) -> Unit,
     onStatusChange: (String, TaskStatus) -> Unit,
     onClick: (Task) -> Unit,
+    onDelete: ((String) -> Unit)?,
     onSetFocus: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -277,6 +315,21 @@ private fun TaskListItemContent(
                             showActionMenu = false
                             haptic.tick()
                             onSetFocus(task.id)
+                        },
+                    )
+                }
+                if (onDelete != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(R.string.task_detail_delete_action),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            showActionMenu = false
+                            haptic.reject()
+                            onDelete(task.id)
                         },
                     )
                 }

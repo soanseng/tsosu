@@ -60,7 +60,8 @@ Four tabs, one mental model:
 - **Habits** — every recurring task, grouped by 🌅 morning / ☀️ anytime / 🌙 evening, with 🔥 streaks. **A habit in Tsosu is just a task with a recurrence rule** — one unified model, no separate habit database.
 - **Upcoming** — what's ahead. Calendar lives in the top-bar ⌄ menu.
 - **Categories** — also in the ⌄ menu: every open task grouped by its category, with an "uncategorized" bucket at the end. Categories are projects in the vault, so they round-trip to Obsidian like everything else.
-- **Read first, edit on purpose** — a task row shows the first line of its description, so you rarely need to open one. Tap a task for a read-only view (status, dates, category, description, and every link found in it); tap **Edit** when you actually want to change something.
+- **Read first, edit on purpose** — a task row shows the first line of its description, so you rarely need to open one. Tap a task for a read-only view (status, dates, category, description, and every link found in it); tap the title or description to edit it on the spot, or **Edit** for every field. **Save** stays pinned at the top.
+- **Swipe a row** — left deletes it, right completes it. A deleted task can be put back with **Undo**. Long-press a row for the same delete without the gesture.
 
 ### ⚡ Energy, ❄ Shields, 🔥 Streaks — momentum without guilt
 

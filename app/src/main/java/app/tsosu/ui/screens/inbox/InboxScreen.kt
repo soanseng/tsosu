@@ -41,6 +41,7 @@ import app.tsosu.ui.components.TaskListItem
 fun InboxScreen(
     viewModel: InboxViewModel = hiltViewModel(),
     onTaskClick: (String) -> Unit = {},
+    onTaskDelete: (String) -> Unit = {},
     isVaultConfigured: Boolean = true,
     onSelectFolder: () -> Unit = {},
 )
@@ -215,6 +216,8 @@ fun InboxScreen(
                     onToggleDone = viewModel::toggleDone,
                     onStatusChange = viewModel::setStatus,
                     onTaskClick = onTaskClick,
+                    onTaskDelete = onTaskDelete,
+                    modifier = Modifier.animateItem(),
                 )
             }
 
@@ -264,6 +267,8 @@ fun InboxScreen(
                             onToggleDone = viewModel::toggleDone,
                             onStatusChange = viewModel::setStatus,
                             onTaskClick = onTaskClick,
+                            onTaskDelete = onTaskDelete,
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -281,8 +286,13 @@ private fun InboxTaskRow(
     onToggleDone: (String) -> Unit,
     onStatusChange: (String, app.tsosu.domain.model.TaskStatus) -> Unit,
     onTaskClick: (String) -> Unit,
+    onTaskDelete: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
         if (selectionMode) {
             androidx.compose.material3.Checkbox(
                 checked = selected,
@@ -300,6 +310,7 @@ private fun InboxTaskRow(
                     onTaskClick(task.id)
                 }
             },
+            onDelete = if (selectionMode) null else onTaskDelete,
             modifier = Modifier.weight(1f),
         )
     }

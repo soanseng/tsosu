@@ -1,5 +1,6 @@
 package app.tsosu.ui.screens.taskdetail
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
@@ -25,7 +27,6 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,9 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +83,9 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 
+/** The field an edit started from, so the keyboard opens right there. */
+private enum class EditFocus { NONE, TITLE, DESCRIPTION }
+
 private enum class DatePickerTarget {
     DUE,
     SCHEDULED,
@@ -88,6 +97,7 @@ private enum class DatePickerTarget {
 fun TaskDetailSheet(
     taskId: String,
     onDismiss: () -> Unit,
+    onDelete: (String) -> Unit,
     viewModel: TaskDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -97,51 +107,72 @@ fun TaskDetailSheet(
         viewModel.loadTask(taskId)
     }
 
-    LaunchedEffect(state.saved, state.deleted) {
-        if (state.saved || state.deleted) onDismiss()
-    }
-
     if (state.task == null) return
 
     var datePickerTarget by remember { mutableStateOf<DatePickerTarget?>(null) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
-    var isEditing by remember { mutableStateOf(false) }
+    var editFocus by remember { mutableStateOf<EditFocus?>(null) }
+    val isEditing = editFocus != null
     val uriHandler = LocalUriHandler.current
 
+    // The header stays outside the scroll so Save is reachable from any field.
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(16.dp),
+            .imePadding(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = stringResource(
                     if (isEditing) R.string.task_detail_title else R.string.task_detail_view_title,
                 ),
                 style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
             if (isEditing) {
                 TextButton(
                     onClick = {
-                        // Leaving without saving: re-read the stored task so the
-                        // overview never shows discarded edits.
-                        viewModel.loadTask(taskId)
-                        isEditing = false
+                        viewModel.discardChanges()
+                        editFocus = null
                     },
                 ) {
                     Text(stringResource(R.string.task_detail_cancel))
                 }
+                Button(
+                    onClick = {
+                        haptic.confirm()
+                        viewModel.save()
+                        onDismiss()
+                    },
+                    enabled = state.title.isNotBlank(),
+                ) {
+                    Text(stringResource(R.string.task_detail_save))
+                }
             } else {
-                TextButton(onClick = { isEditing = true }) {
+                IconButton(
+                    onClick = {
+                        haptic.reject()
+                        onDelete(taskId)
+                        onDismiss()
+                    },
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.task_detail_delete),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+                TextButton(onClick = { editFocus = EditFocus.NONE }) {
                     Icon(
                         Icons.Default.Edit,
                         contentDescription = null,
@@ -153,311 +184,293 @@ fun TaskDetailSheet(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        if (!isEditing) {
-            TaskOverview(
-                state = state,
-                onOpenLink = { url -> runCatching { uriHandler.openUri(url) } },
-            )
-            CompletionHistorySection(state.completions)
-            Spacer(Modifier.height(16.dp))
-            return@Column
-        }
-
-        OutlinedTextField(
-            value = state.title,
-            onValueChange = viewModel::onTitleChange,
-            label = { Text(stringResource(R.string.task_detail_field_title)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = state.description,
-            onValueChange = viewModel::onDescriptionChange,
-            label = { Text(stringResource(R.string.task_detail_field_description)) },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-            maxLines = 4,
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        // Category (backed by projects — one per task)
-        Text(stringResource(R.string.task_detail_category), style = MaterialTheme.typography.labelLarge)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
         ) {
-            FilterChip(
-                selected = state.projectId == null,
-                onClick = {
-                    haptic.tick()
-                    viewModel.onCategoryChange(null)
-                },
-                label = { Text(stringResource(R.string.category_none)) },
+            if (!isEditing) {
+                TaskOverview(
+                    state = state,
+                    onOpenLink = { url -> runCatching { uriHandler.openUri(url) } },
+                    onEdit = { editFocus = it },
+                )
+                CompletionHistorySection(state.completions)
+                Spacer(Modifier.height(16.dp))
+                return@Column
+            }
+
+            DraftTextField(
+                value = state.title,
+                onValueChange = viewModel::onTitleChange,
+                labelRes = R.string.task_detail_field_title,
+                autoFocus = editFocus == EditFocus.TITLE,
+                singleLine = true,
             )
-            state.projects.forEach { project ->
-                FilterChip(
-                    selected = state.projectId == project.id,
-                    onClick = {
-                        haptic.tick()
-                        viewModel.onCategoryChange(project.id)
-                    },
-                    label = { Text(project.title) },
-                )
-            }
-            AssistChip(
-                onClick = { showNewCategory = true },
-                label = { Text(stringResource(R.string.category_new)) },
+
+            Spacer(Modifier.height(8.dp))
+
+            DraftTextField(
+                value = state.description,
+                onValueChange = viewModel::onDescriptionChange,
+                labelRes = R.string.task_detail_field_description,
+                autoFocus = editFocus == EditFocus.DESCRIPTION,
+                minLines = 3,
+                maxLines = 10,
             )
-        }
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
-        // Status chips
-        Text(stringResource(R.string.task_detail_status), style = MaterialTheme.typography.labelLarge)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            TaskStatus.entries.forEach { status ->
-                FilterChip(
-                    selected = state.status == status,
-                    onClick = {
-                        haptic.tick()
-                        viewModel.onStatusChange(status)
-                    },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = status.icon(),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (state.status == status) {
-                                    status.iconTint()
-                                } else {
-                                    Color.Unspecified
-                                },
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(status.displayName())
-                        }
-                    },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(stringResource(R.string.task_detail_priority), style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Priority.entries.forEach { p ->
-                FilterChip(
-                    selected = state.priority == p,
-                    onClick = {
-                        haptic.tick()
-                        viewModel.onPriorityChange(p)
-                    },
-                    label = {
-                        Text(
-                            text = p.localizedName(),
-                            color = if (state.priority == p) Color(p.color) else Color.Unspecified,
-                        )
-                    },
-                )
-            }
-        }
-
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(stringResource(R.string.task_detail_time_estimate), style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0, 5, 15, 30, 60).forEach { minutes ->
-                FilterChip(
-                    selected = state.estimatedMinutes == minutes,
-                    onClick = {
-                        haptic.tick()
-                        viewModel.onEstimatedMinutesChange(minutes)
-                    },
-                    label = { Text(if (minutes == 0) stringResource(R.string.task_detail_time_none) else "${minutes}m") },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Due date
-        // Date: the single date on a task — "Next" when it recurs
-        val dateLabel = if (state.recurrenceRule == null) {
-            R.string.task_detail_due_date
-        } else {
-            R.string.task_detail_next_due
-        }
-        Text(stringResource(dateLabel), style = MaterialTheme.typography.labelLarge)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(onClick = { datePickerTarget = DatePickerTarget.DUE }) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = null)
-                Spacer(Modifier.padding(start = 4.dp))
-                Text(
-                    state.dueDate?.let { "${it.monthNumber}/${it.dayOfMonth}/${it.year}" }
-                        ?: stringResource(R.string.task_detail_no_date),
-                )
-            }
-            if (state.dueDate != null) {
-                IconButton(onClick = { viewModel.onDueDateChange(null) }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_date))
-                }
-            }
-        }
-
-        // Scheduled / start dates (Obsidian ⏳ / 🛫 parity)
-        if (state.scheduledDate != null || state.startDate != null) {
-            Text(stringResource(R.string.task_detail_scheduled_date), style = MaterialTheme.typography.labelLarge)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(onClick = { datePickerTarget = DatePickerTarget.SCHEDULED }) {
-                    Icon(Icons.Default.CalendarMonth, contentDescription = null)
-                    Spacer(Modifier.padding(start = 4.dp))
-                    Text(
-                        state.scheduledDate?.let { "${it.monthNumber}/${it.dayOfMonth}/${it.year}" }
-                            ?: stringResource(R.string.task_detail_no_date),
-                    )
-                }
-                IconButton(onClick = { viewModel.onScheduledDateChange(null) }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_date))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.task_detail_start_date), style = MaterialTheme.typography.labelLarge)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(onClick = { datePickerTarget = DatePickerTarget.START }) {
-                    Icon(Icons.Default.CalendarMonth, contentDescription = null)
-                    Spacer(Modifier.padding(start = 4.dp))
-                    Text(
-                        state.startDate?.let { "${it.monthNumber}/${it.dayOfMonth}/${it.year}" }
-                            ?: stringResource(R.string.task_detail_no_date),
-                    )
-                }
-                IconButton(onClick = { viewModel.onStartDateChange(null) }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_date))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        // Depends on (Obsidian ⛔) — display only; ids reference other tasks
-        if (state.dependsOn.isNotEmpty()) {
-            Text(stringResource(R.string.task_detail_depends_on), style = MaterialTheme.typography.labelLarge)
-            Text(
-                "⛔ " + state.dependsOn.joinToString(", "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-
-        // Recurrence
-        Text(stringResource(R.string.quick_add_recurrence), style = MaterialTheme.typography.labelLarge)
-        RecurrencePicker(
-            rrule = state.recurrenceRule,
-            onRruleChange = viewModel::onRecurrenceRuleChange,
-        )
-
-        // Routine time: which Habits-tab group this repeating task belongs to.
-        if (state.recurrenceRule != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.quick_add_routine), style = MaterialTheme.typography.labelLarge)
+            // Category (backed by projects — one per task)
+            Text(stringResource(R.string.task_detail_category), style = MaterialTheme.typography.labelLarge)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                RoutineTime.entries.forEach { time ->
-                    FilterChip(
-                        selected = state.routineTime == time,
-                        onClick = {
-                            haptic.tick()
-                            viewModel.onRoutineTimeChange(time)
-                        },
-                        label = { Text(time.localizedLabel()) },
-                    )
-                }
                 FilterChip(
-                    selected = state.routineTime == null,
+                    selected = state.projectId == null,
                     onClick = {
                         haptic.tick()
-                        viewModel.onRoutineTimeChange(null)
+                        viewModel.onCategoryChange(null)
                     },
-                    label = { Text(stringResource(R.string.habits_other)) },
+                    label = { Text(stringResource(R.string.category_none)) },
+                )
+                state.projects.forEach { project ->
+                    FilterChip(
+                        selected = state.projectId == project.id,
+                        onClick = {
+                            haptic.tick()
+                            viewModel.onCategoryChange(project.id)
+                        },
+                        label = { Text(project.title) },
+                    )
+                }
+                AssistChip(
+                    onClick = { showNewCategory = true },
+                    label = { Text(stringResource(R.string.category_new)) },
                 )
             }
-        }
 
-        // Completion history: how many times and when (compact past 5).
-        CompletionHistorySection(state.completions)
+            Spacer(Modifier.height(12.dp))
 
-        Spacer(Modifier.height(8.dp))
-
-        // Reminder time
-        Text(stringResource(R.string.task_detail_reminder_time), style = MaterialTheme.typography.labelLarge)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(onClick = { showTimePicker = true }) {
-                Icon(Icons.Default.AccessTime, contentDescription = null)
-                Spacer(Modifier.padding(start = 4.dp))
-                Text(
-                    state.reminderTime?.let {
-                        "%02d:%02d".format(it.hour, it.minute)
-                    } ?: stringResource(R.string.task_detail_no_reminder),
-                )
-            }
-            if (state.reminderTime != null) {
-                IconButton(onClick = { viewModel.onReminderTimeChange(null) }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_time))
+            // Status chips
+            Text(stringResource(R.string.task_detail_status), style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TaskStatus.entries.forEach { status ->
+                    FilterChip(
+                        selected = state.status == status,
+                        onClick = {
+                            haptic.tick()
+                            viewModel.onStatusChange(status)
+                        },
+                        label = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = status.icon(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (state.status == status) {
+                                        status.iconTint()
+                                    } else {
+                                        Color.Unspecified
+                                    },
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(status.displayName())
+                            }
+                        },
+                    )
                 }
             }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(stringResource(R.string.task_detail_priority), style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Priority.entries.forEach { p ->
+                    FilterChip(
+                        selected = state.priority == p,
+                        onClick = {
+                            haptic.tick()
+                            viewModel.onPriorityChange(p)
+                        },
+                        label = {
+                            Text(
+                                text = p.localizedName(),
+                                color = if (state.priority == p) Color(p.color) else Color.Unspecified,
+                            )
+                        },
+                    )
+                }
+            }
+
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(stringResource(R.string.task_detail_time_estimate), style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0, 5, 15, 30, 60).forEach { minutes ->
+                    FilterChip(
+                        selected = state.estimatedMinutes == minutes,
+                        onClick = {
+                            haptic.tick()
+                            viewModel.onEstimatedMinutesChange(minutes)
+                        },
+                        label = { Text(if (minutes == 0) stringResource(R.string.task_detail_time_none) else "${minutes}m") },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Due date
+            // Date: the single date on a task — "Next" when it recurs
+            val dateLabel = if (state.recurrenceRule == null) {
+                R.string.task_detail_due_date
+            } else {
+                R.string.task_detail_next_due
+            }
+            Text(stringResource(dateLabel), style = MaterialTheme.typography.labelLarge)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = { datePickerTarget = DatePickerTarget.DUE }) {
+                    Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                    Spacer(Modifier.padding(start = 4.dp))
+                    Text(
+                        state.dueDate?.let { "${it.monthNumber}/${it.dayOfMonth}/${it.year}" }
+                            ?: stringResource(R.string.task_detail_no_date),
+                    )
+                }
+                if (state.dueDate != null) {
+                    IconButton(onClick = { viewModel.onDueDateChange(null) }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_date))
+                    }
+                }
+            }
+
+            // Scheduled / start dates (Obsidian ⏳ / 🛫 parity)
+            if (state.scheduledDate != null || state.startDate != null) {
+                Text(stringResource(R.string.task_detail_scheduled_date), style = MaterialTheme.typography.labelLarge)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(onClick = { datePickerTarget = DatePickerTarget.SCHEDULED }) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                        Spacer(Modifier.padding(start = 4.dp))
+                        Text(
+                            state.scheduledDate?.let { "${it.monthNumber}/${it.dayOfMonth}/${it.year}" }
+                                ?: stringResource(R.string.task_detail_no_date),
+                        )
+                    }
+                    IconButton(onClick = { viewModel.onScheduledDateChange(null) }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_date))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.task_detail_start_date), style = MaterialTheme.typography.labelLarge)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(onClick = { datePickerTarget = DatePickerTarget.START }) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                        Spacer(Modifier.padding(start = 4.dp))
+                        Text(
+                            state.startDate?.let { "${it.monthNumber}/${it.dayOfMonth}/${it.year}" }
+                                ?: stringResource(R.string.task_detail_no_date),
+                        )
+                    }
+                    IconButton(onClick = { viewModel.onStartDateChange(null) }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_date))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            // Depends on (Obsidian ⛔) — display only; ids reference other tasks
+            if (state.dependsOn.isNotEmpty()) {
+                Text(stringResource(R.string.task_detail_depends_on), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "⛔ " + state.dependsOn.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // Recurrence
+            Text(stringResource(R.string.quick_add_recurrence), style = MaterialTheme.typography.labelLarge)
+            RecurrencePicker(
+                rrule = state.recurrenceRule,
+                onRruleChange = viewModel::onRecurrenceRuleChange,
+            )
+
+            // Routine time: which Habits-tab group this repeating task belongs to.
+            if (state.recurrenceRule != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.quick_add_routine), style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    RoutineTime.entries.forEach { time ->
+                        FilterChip(
+                            selected = state.routineTime == time,
+                            onClick = {
+                                haptic.tick()
+                                viewModel.onRoutineTimeChange(time)
+                            },
+                            label = { Text(time.localizedLabel()) },
+                        )
+                    }
+                    FilterChip(
+                        selected = state.routineTime == null,
+                        onClick = {
+                            haptic.tick()
+                            viewModel.onRoutineTimeChange(null)
+                        },
+                        label = { Text(stringResource(R.string.habits_other)) },
+                    )
+                }
+            }
+
+            // Completion history: how many times and when (compact past 5).
+            CompletionHistorySection(state.completions)
+
+            Spacer(Modifier.height(8.dp))
+
+            // Reminder time
+            Text(stringResource(R.string.task_detail_reminder_time), style = MaterialTheme.typography.labelLarge)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = { showTimePicker = true }) {
+                    Icon(Icons.Default.AccessTime, contentDescription = null)
+                    Spacer(Modifier.padding(start = 4.dp))
+                    Text(
+                        state.reminderTime?.let {
+                            "%02d:%02d".format(it.hour, it.minute)
+                        } ?: stringResource(R.string.task_detail_no_reminder),
+                    )
+                }
+                if (state.reminderTime != null) {
+                    IconButton(onClick = { viewModel.onReminderTimeChange(null) }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_detail_clear_time))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
         }
-
-        Spacer(Modifier.height(16.dp))
-
-        Button(
-            onClick = { viewModel.save() },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = state.title.isNotBlank(),
-        ) {
-            Text(stringResource(R.string.task_detail_save))
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        OutlinedButton(
-            onClick = { showDeleteConfirm = true },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.error,
-            ),
-        ) {
-            Icon(Icons.Default.Delete, contentDescription = null)
-            Spacer(Modifier.padding(start = 4.dp))
-            Text(stringResource(R.string.task_detail_delete))
-        }
-
-        Spacer(Modifier.height(16.dp))
     }
 
     if (showNewCategory) {
@@ -489,28 +502,6 @@ fun TaskDetailSheet(
                     newCategoryName = ""
                     showNewCategory = false
                 }) {
-                    Text(stringResource(R.string.task_detail_cancel))
-                }
-            },
-        )
-    }
-
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text(stringResource(R.string.task_detail_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.task_detail_delete_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    haptic.reject()
-                    viewModel.delete()
-                    showDeleteConfirm = false
-                }) {
-                    Text(stringResource(R.string.task_detail_delete_action), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
                     Text(stringResource(R.string.task_detail_cancel))
                 }
             },
@@ -591,20 +582,59 @@ fun TaskDetailSheet(
     }
 }
 
+/** A text field that, when asked to, opens the keyboard with the cursor after the existing text. */
+@Composable
+private fun DraftTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    labelRes: Int,
+    autoFocus: Boolean,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+) {
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (autoFocus) focusRequester.requestFocus()
+    }
+    OutlinedTextField(
+        value = field.copy(text = value),
+        onValueChange = {
+            field = it
+            if (it.text != value) onValueChange(it.text)
+        },
+        label = { Text(stringResource(labelRes)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester),
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+    )
+}
+
 /**
- * Read-only summary shown before any editing: status, the fields that matter,
- * the description, and every link found in that description.
+ * Summary shown before any editing: status, the fields that matter, the
+ * description, and every link found in it. Tapping the title or the
+ * description starts editing that text.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskOverview(
     state: TaskDetailState,
     onOpenLink: (String) -> Unit,
+    onEdit: (EditFocus) -> Unit,
 ) {
+    val editLabel = stringResource(R.string.task_edit)
     Text(
         text = state.title,
         style = MaterialTheme.typography.headlineSmall,
         textDecoration = if (state.status.isTerminal) TextDecoration.LineThrough else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = editLabel) { onEdit(EditFocus.TITLE) }
+            .padding(vertical = 8.dp),
     )
 
     Spacer(Modifier.height(8.dp))
@@ -668,6 +698,7 @@ private fun TaskOverview(
         stringResource(R.string.task_detail_field_description),
         style = MaterialTheme.typography.labelLarge,
     )
+    Spacer(Modifier.height(4.dp))
     Text(
         text = state.description.ifBlank { stringResource(R.string.task_detail_no_description) },
         style = MaterialTheme.typography.bodyMedium,
@@ -676,6 +707,12 @@ private fun TaskOverview(
         } else {
             MaterialTheme.colorScheme.onSurface
         },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClickLabel = editLabel) { onEdit(EditFocus.DESCRIPTION) }
+            .padding(horizontal = 12.dp, vertical = 14.dp),
     )
 
     val links = remember(state.description) { extractLinks(state.description) }

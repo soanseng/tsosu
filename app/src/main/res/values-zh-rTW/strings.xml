@@ -92,7 +92,6 @@
     <string name="detail_no_date">未排期</string>
     <string name="detail_overdue">逾期</string>
     <string name="swipe_done">完成</string>
-    <string name="swipe_postpone">明天</string>
 
     <!-- Energy Levels -->
     <string name="energy_low">低</string>
@@ -189,7 +188,7 @@
     <string name="task_detail_view_title">任務</string>
     <string name="task_detail_links">相關連結</string>
     <string name="task_detail_link_open">開啟連結</string>
-    <string name="task_detail_no_description">還沒有描述。</string>
+    <string name="task_detail_no_description">還沒有描述，點一下新增。</string>
     <string name="task_view">檢視</string>
     <string name="task_detail_field_title">標題</string>
     <string name="task_detail_field_description">描述</string>
@@ -205,8 +204,8 @@
     <string name="task_detail_clear_time">清除時間</string>
     <string name="task_detail_save">儲存</string>
     <string name="task_detail_delete">刪除任務</string>
-    <string name="task_detail_delete_confirm_title">刪除任務？</string>
-    <string name="task_detail_delete_confirm_body">此操作無法復原。</string>
+    <string name="task_deleted">已刪除「%s」</string>
+    <string name="task_deleted_undo">復原</string>
     <string name="task_detail_delete_action">刪除</string>
     <string name="task_detail_cancel">取消</string>
     <string name="task_detail_ok">確定</string>

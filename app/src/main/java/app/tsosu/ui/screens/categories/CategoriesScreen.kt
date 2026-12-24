@@ -34,6 +34,7 @@ import app.tsosu.ui.components.TaskListItem
 @Composable
 fun CategoriesScreen(
     onTaskClick: (String) -> Unit,
+    onTaskDelete: (String) -> Unit,
     viewModel: CategoriesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -42,6 +43,7 @@ fun CategoriesScreen(
         state = state,
         onToggleDone = viewModel::toggleDone,
         onTaskClick = onTaskClick,
+        onTaskDelete = onTaskDelete,
     )
 }
 
@@ -51,6 +53,7 @@ fun CategoriesContent(
     state: CategoriesUiState,
     onToggleDone: (String) -> Unit,
     onTaskClick: (String) -> Unit,
+    onTaskDelete: (String) -> Unit,
 ) {
     val konfettiTrigger = remember { mutableIntStateOf(0) }
 
@@ -109,6 +112,7 @@ fun CategoriesContent(
                         konfettiTrigger.intValue++
                     },
                     onClick = { onTaskClick(it.id) },
+                    onDelete = onTaskDelete,
                     modifier = Modifier.animateItem(),
                 )
             }

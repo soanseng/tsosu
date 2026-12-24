@@ -28,6 +28,7 @@ import app.tsosu.R
 fun UpcomingScreen(
     viewModel: UpcomingViewModel = hiltViewModel(),
     onTaskClick: (String) -> Unit = {},
+    onTaskDelete: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val konfettiTrigger = remember { mutableIntStateOf(0) }
@@ -75,6 +76,7 @@ fun UpcomingScreen(
                         viewModel.setStatus(id, status)
                     },
                     onClick = { onTaskClick(it.id) },
+                    onDelete = onTaskDelete,
                     modifier = Modifier.animateItem(),
                 )
             }

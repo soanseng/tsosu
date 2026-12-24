@@ -26,6 +26,7 @@ import app.tsosu.ui.components.TaskListItem
 fun TodayScreen(
     viewModel: TodayViewModel = hiltViewModel(),
     onTaskClick: (String) -> Unit = {},
+    onTaskDelete: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val konfettiTrigger = remember { mutableIntStateOf(0) }
@@ -68,6 +69,7 @@ fun TodayScreen(
                         viewModel.setStatus(id, status)
                     },
                     onClick = { onTaskClick(it.id) },
+                    onDelete = onTaskDelete,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -92,6 +94,7 @@ fun TodayScreen(
                         viewModel.setStatus(id, status)
                     },
                     onClick = { onTaskClick(it.id) },
+                    onDelete = onTaskDelete,
                     modifier = Modifier.animateItem(),
                 )
             }
